@@ -1,0 +1,159 @@
+Given by the interviewer :- 
+----------
+Design a parking lot system where different types of vehicles can park, and the system manages spot 
+assignment and calculates fees upon exit.
+----------
+
+
+
+Questions :-
+----------
+1 - Is the parking lot automatically assigned to a car upon arrival?(Usually people find own parking)
+2 - What kind of vehicles are supported? (bike - small, car - medium, truck - large)
+3 - when a vehicle enters do they get a ticket? In form of a code or something?
+4 - How does the pricing work? flat rate, hourly rate or different rate for different vehicles?
+5 - What happens if lot is full/ wrong they try to exit with wrong ticket?
+6 - Are we also taking care of payment processing?
+7 - Are there multiple stores of this parking lot and each lvl had configurable number of spots?
+
+
+Requirements:
+----------
+1. System supports three vehicle types: Motorcycle, Car, Large Vehicle
+2. When a vehicle enters, system automatically assigns an available compatible spot
+3. System issues a ticket at entry.
+4. When a vehicle exits, user provides ticket ID
+   - System validates the ticket
+   - Calculates fee based on time spent (hourly, rounded up)
+   - Frees the spot for next use
+5. Pricing is hourly with same rate for all vehicles
+6. System rejects entry if no compatible spot is available
+7. System rejects exit if ticket is invalid or already used
+
+
+Entities:
+----------
+1. Parking spot -  it hold spotId, type to match the vehicle, status(occupied/not occupied).
+
+2. Parking lot - This orchestrates the whole flow. When a vehicle enters, something needs to 
+find an available spot, generate a ticket, and mark the spot occupied. When a vehicle exits, 
+something needs to validate the ticket, calculate the fee, and free the spot.
+
+3. ticket - it is issued when a vehicle enters. It holds the ticket ID, which spot was assigned, 
+what type of vehicle, and when they entered. It will be mostly a data holder.
+
+NOTE - Vehicle is not considered as it's  external to the system, we are not keeping a 
+track of its specs. We just need its type to match a spot.
+
+4. Floor can be added
+
+
+Relationship:
+----------
+1. ParkingLot owns a collection of ParkingSpots.
+2. ParkingLot creates Tickets when vehicles enter
+3. ParkingLot tracks active tickets so it can validate them during exit.
+
+
+Class Design:
+----------
+1 - ParkingLot:
+
+class ParkingLot:
+    - spots: List<ParkingSpot>
+    - occupiedSpotIds: Set<String>
+    - activeTickets: Map<String, Ticket>  // Changed from List to Map
+    - hourlyRateCents: long
+
+    + ParkingLot(spots, hourlyRateCents)
+    + enter(vehicleType) -> Ticket
+    + exit(ticketId) -> long
+
+
+2 - ParkingSpot:
+
+class ParkingSpot:
+    - id: String
+    - spotType: SpotType
+
+    + ParkingSpot(id, spotType)
+    + getSpotType() -> SpotType
+    + getId() -> String
+
+
+enum SpotType:
+    SMALL
+    MEDIUM
+    LARGE
+
+enum VehicleType:
+    MOTORCYCLE
+    CAR
+    TRUCK
+
+
+3 - ticket
+
+class Ticket:
+    - id: String
+    - spotId: String
+    - vehicleType: VehicleType
+    - entryTime: long
+
+    + Ticket(id, spotId, vehicleType, entryTime)
+    + getId() -> String
+    + getSpotId() -> String
+    + getVehicleType() -> VehicleType
+    + getEntryTime() -> long
+
+Q - Why spotId as a string, not a reference to ParkingSpot? 
+A - Tickets are records, not navigational objects. Law of Demeter(Ticket class accedently do not call spot menthods)
+
+4 - Pricing Strategy:
+
+ ---> In case there are multipe strategy mentioned (it will be assigned in run time)
+
+interface PricingStrategy
+    calculateFee(ticket, exitTime)
+
+class HourlyPricing implements PricingStrategy
+    - hourlyRateCents
+  
+    calculateFee(ticket, exitTime)
+        // Same logic as before
+
+class DynamicPricing implements PricingStrategy
+    calculateFee(ticket, exitTime)
+        // Complex logic: surge pricing, time of day, etc.
+
+class ParkingLot
+    - pricingStrategy
+  
+    exit(ticketId)
+        ticket = activeTickets[ticketId]
+        fee = pricingStrategy.calculateFee(ticket, currentTime())
+        // ... rest of exit logic
+
+
+********* If multi floor is introduced
+
+class ParkingLot:
+    - floors: List<ParkingFloor>
+    - activeTickets: Map<String, Ticket>
+    - hourlyRateCents
+
+class ParkingFloor:
+    - floorNumber
+    - spots: List<ParkingSpot>
+  
+    + getAvailableSpotCount(spotType) -> int
+    + findAvailableSpot(spotType) -> ParkingSpot
+
+
+******** discuss tradeoff:
+ the occupied flag is controlled denormalization, tickets in a map enable O(1) lookup, and separate enums for 
+ SpotType and VehicleType allow for future flexibility or any other reasonable trade-off. 
+
+
+******** Concurrency issue 
+It can have Correctness Concurrency issue while entry call
